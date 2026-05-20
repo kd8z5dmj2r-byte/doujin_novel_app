@@ -1,0 +1,1545 @@
+
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+
+<!-- iOSでアプリとして動かすための設定 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="執筆エディタ">
+<!-- アイコンも設定できる（画像URLを指定してね） -->
+<link rel="apple-touch-icon" href="icon.png">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>同人作家特化型スマホエディタ</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDMincho&family=Hina+Mincho&family=Noto+Sans+JP:wght@400;700&family=Noto+Serif+JP:wght@400;700&family=Shippori+Mincho:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        
+        /* --- カラーパレット定義 --- */
+        :root {
+            --bg-main: #f7f9fa;
+            --bg-page: #ffffff;
+            --bg-tab: #2d3748;
+            --bg-tab-active: #1a202c;
+            --text-main: #2d3748;
+            --text-sub: #718096;
+            --border-color: #cbd5e1;
+            --accent-color: #3182ce;
+            --bg-chapter-list: #f8fafc;
+        }
+
+        /* ダークモード用スタイル */
+        [data-theme="dark"] {
+            --bg-main: #1a202c;
+            --bg-page: #2d3748;
+            --bg-tab: #1a202c;
+            --bg-tab-active: #0d1117;
+            --text-main: #e2e8f0;
+            --text-sub: #a0aec0;
+            --border-color: #4a5568;
+            --accent-color: #63b3ed;
+            --bg-chapter-list: #1a202c;
+        }
+        
+        html, body {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            transition: background-color 0.3s, color 0.3s;
+        }
+        
+        .tab-bar {
+            display: flex;
+            background: var(--bg-tab);
+            height: 45px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .tab-btn {
+            flex: 1;
+            color: #a0aec0;
+            background: none;
+            border: none;
+            font-size: 11px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            padding: 0;
+        }
+        .tab-btn.active {
+            color: white;
+            background: var(--bg-tab-active);
+            border-bottom: 3px solid var(--accent-color);
+        }
+
+        .page {
+            display: none;
+            width: 100vw;
+            height: calc(100vh - 45px);
+            height: calc(100dvh - 45px);
+            background: var(--bg-page);
+            position: relative;
+        }
+        .page.active { display: block; }
+
+        /* --- 共通コンポーネント --- */
+        .section-title { font-size: 16px; color: var(--text-main); margin: 0 0 10px 0; font-weight: bold; }
+        .config-card { background: var(--bg-page); border: 1px solid var(--border-color); padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 15px; text-align: left; }
+        .form-group { margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 11px; font-weight: bold; color: var(--text-sub); }
+        .form-group input, .form-group select { padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; font-size: 13px; background: var(--bg-page); color: var(--text-main); }
+        .save-btn { background: #48bb78; color: white; border: none; padding: 10px; border-radius: 4px; font-weight: bold; cursor: pointer; width: 100%; font-size: 13px; text-align: center; }
+        .danger-btn { background: #e53e3e; color: white; border: none; padding: 10px; border-radius: 4px; font-weight: bold; cursor: pointer; width: 100%; font-size: 13px; text-align: center; }
+
+        /* --- 作品一覧とアコーディオン（章リスト） --- */
+        #booksPage { padding: 15px; overflow-y: auto; background: var(--bg-main); }
+        .book-grid { display: flex; flex-direction: column; gap: 10px; }
+        
+        .book-container {
+            background: var(--bg-page);
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .book-card-header {
+            padding: 15px;
+            border-left: 5px solid var(--accent-color);
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--bg-page);
+            transition: background-color 0.2s;
+        }
+        .book-card-header:hover {
+            background: #f1f5f9;
+        }
+        [data-theme="dark"] .book-card-header:hover {
+            background: #334155;
+        }
+
+        .book-info { flex: 1; min-width: 0; }
+        .book-info h3 { margin: 0 0 4px 0; font-size: 15px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .book-info p { margin: 0; font-size: 11px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .book-actions { display: flex; gap: 4px; flex-shrink: 0; margin-left: 10px; }
+        .icon-btn { background: none; border: none; font-size: 16px; cursor: pointer; padding: 6px 8px; border-radius: 4px; color: var(--text-sub); display: inline-flex; align-items: center; justify-content: center; }
+        .icon-btn:hover { background: var(--bg-main); color: var(--text-main); }
+
+        /* 章リストのアコーディオンUI */
+        .chapter-accordion {
+            display: none;
+            background: var(--bg-chapter-list);
+            border-top: 1px solid var(--border-color);
+            padding: 10px 15px;
+        }
+        .chapter-accordion.open {
+            display: block;
+        }
+        .chapter-accordion-title {
+            font-size: 11px;
+            font-weight: bold;
+            color: var(--text-sub);
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .chapter-item {
+            background: var(--bg-page);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+        .chapter-item:hover {
+            border-color: var(--accent-color);
+        }
+        .chapter-item-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            flex: 1;
+            min-width: 0;
+        }
+        .chapter-item-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .chapter-item-words {
+            font-size: 10px;
+            color: var(--text-sub);
+        }
+        .chapter-actions {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+            flex-shrink: 0;
+            margin-left: 10px;
+        }
+        .text-btn {
+            background: var(--bg-page);
+            border: 1px solid var(--border-color);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+            color: var(--text-main);
+        }
+        .text-btn:hover {
+            background: var(--accent-color);
+            color: white;
+            border-color: var(--accent-color);
+        }
+        .ch-sort-btn {
+            padding: 2px 6px;
+            font-size: 10px;
+        }
+        .add-chapter-btn {
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            text-align: center;
+            margin-top: 4px;
+        }
+
+        /* --- 執筆画面 --- */
+        .editor-container { 
+            width: 100%; 
+            height: 100%; 
+            padding: 15px; 
+            display: flex; 
+            flex-direction: column; 
+        }
+        .header-info { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            font-size: 12px; 
+            color: var(--text-sub); 
+            padding-bottom: 8px; 
+            border-bottom: 1px solid var(--border-color); 
+            margin-bottom: 8px; 
+        }
+        textarea { 
+            width: 100%; 
+            flex: 1; 
+            border: none; 
+            resize: none; 
+            font-size: 16px; 
+            line-height: 1.8; 
+            outline: none; 
+            color: var(--text-main); 
+            padding: 5px 0 80px 0; 
+            background: transparent;
+        }
+
+        /* --- プレビュー画面 --- */
+        #previewPage { display: none; flex-direction: column; background: var(--bg-main); }
+        #previewPage.active { display: flex; }
+        .preview-settings {
+            background: var(--bg-page); padding: 8px; border-bottom: 1px solid var(--border-color);
+            display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; align-items: center;
+        }
+        .preview-settings select { padding: 4px 6px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-page); color: var(--text-main); font-size: 11px; }
+        .estimate-badge { background: #e0f2fe; color: #0369a1; padding: 6px 10px; border-radius: 6px; font-weight: bold; font-size: 11px; width: 100%; margin-top: 3px; line-height: 1.4; }
+        
+        [data-theme="dark"] .estimate-badge { background: #0369a1; color: #e0f2fe; }
+
+        .preview-body { flex: 1; overflow: auto; padding: 25px 15px; background: var(--bg-page); margin: 8px; border-radius: 6px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.05); border: 1px solid var(--border-color); }
+        .preview-body.vertical { writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl; padding: 15px 25px; }
+        .preview-body.horizontal { writing-mode: horizontal-tb; -webkit-writing-mode: horizontal-tb; }
+
+/* プレビューの二段組み対応用追加スタイル */
+.preview-body.vertical {
+    writing-mode: vertical-rl;
+    -webkit-writing-mode: vertical-rl;
+    padding: 15px 25px;
+    column-fill: auto;
+}
+/* A5二段などの時、縦書きなら行の高さで段を作る。CSSの多段は縦書きだと挙動が複雑なため、判型に応じて調整してね */
+
+        .preview-text { line-height: 2.2; white-space: pre-wrap; word-break: break-all; color: var(--text-main); }
+        .preview-text p { margin: 0; min-height: 1em; }
+        .dot-text { text-combine-upright: all; text-emphasis: filled dot; -webkit-text-emphasis: filled dot; text-emphasis-position: over right; -webkit-text-emphasis-position: over right; }
+
+        /* --- 進捗・グラフ画面 --- */
+        #progressPage { padding: 15px; overflow-y: auto; background: var(--bg-main); }
+        .chart-container { background: var(--bg-page); border: 1px solid var(--border-color); padding: 10px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 15px; height: 220px; }
+        .calc-box { background: #ebf8ff; border-left: 4px solid #3182ce; padding: 10px; border-radius: 4px; font-size: 12px; color: #2b6cb0; line-height: 1.5; }
+        [data-theme="dark"] .calc-box { background: #2b6cb0; color: #ebf8ff; border-left-color: #63b3ed; }
+
+        /* --- お題くじ画面 --- */
+        #odaiPage { padding: 15px; overflow-y: auto; background: var(--bg-main); text-align: center; }
+        .odai-box { background: var(--bg-page); border: 2px dashed var(--accent-color); padding: 30px 15px; border-radius: 12px; margin: 20px 0; min-height: 120px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold; color: var(--text-main); box-shadow: 0 4px 6px rgba(0,0,0,0.05); transition: all 0.3s; line-height: 1.5; }
+        .odai-btn-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        .share-x-btn { background: #000000; color: white; border: none; padding: 10px; border-radius: 4px; font-weight: bold; cursor: pointer; flex: 1; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+        .copy-link-btn { background: #4a5568; color: white; border: none; padding: 10px; border-radius: 4px; font-weight: bold; cursor: pointer; flex: 1; font-size: 13px; }
+        .write-this-btn { background: #dd6b20; color: white; border: none; padding: 12px; border-radius: 6px; font-weight: bold; cursor: pointer; width: 100%; font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        /* --- 設定画面 --- */
+        #settingsPage { padding: 15px; overflow-y: auto; background: var(--bg-main); }
+
+        /* --- フローティングメニュー --- */
+        .menu-wrapper { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; align-items: flex-end; z-index: 1000; }
+        .main-pen-btn { width: 50px; height: 50px; background: #3182ce; color: white; border: none; border-radius: 50%; font-size: 13px; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.2); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .subMenu { display: none; flex-direction: column; gap: 8px; margin-bottom: 12px; align-items: flex-end; max-height: 50vh; overflow-y: auto; padding-right: 3px; }
+        .subMenu.open { display: flex; }
+        .tool-btn { background: #2d3748; color: white; border: none; padding: 8px 14px; border-radius: 20px; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); cursor: pointer; white-space: nowrap; }
+        .tool-btn.macro { background: #2b6cb0; }
+        .tool-btn.chapter { background: #dd6b20; }
+
+        /* 簡単な通知用トースト */
+        .toast {
+            position: fixed; bottom: 85px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.8); color: white; padding: 8px 16px;
+            border-radius: 20px; font-size: 12px; z-index: 2000; opacity: 0;
+            transition: opacity 0.3s; pointer-events: none;
+        }
+        .toast.show { opacity: 1; }
+
+/* --- プレビューの二段組み制御用 --- */
+.preview-body.vertical {
+    column-count: 1; /* デフォルトは一段 */
+}
+/* A5二段が選ばれたらJSでstyle.columnCountが2になる */
+.preview-body.vertical[style*="column-count: 2"] {
+    column-gap: 2em;
+    padding-top: 25px;
+}
+/* 横書きの場合の調整 */
+.preview-body.horizontal {
+    column-fill: auto;
+}
+
+    </style>
+</head>
+<body>
+
+<div class="tab-bar">
+    <button id="tabBooks" class="tab-btn active" onclick="switchTab('books')">作品一覧</button>
+    <button id="tabEditor" class="tab-btn" onclick="switchTab('editor')">執筆</button>
+    <button id="tabPreview" class="tab-btn" onclick="switchTab('preview')">プレビュー</button>
+    <button id="tabProgress" class="tab-btn" onclick="switchTab('progress')">進捗グラフ</button>
+    <button id="tabOdai" class="tab-btn" onclick="switchTab('odai')">お題くじ</button>
+    <button id="tabSettings" class="tab-btn" onclick="switchTab('settings')">設定</button>
+</div>
+
+<!-- 作品一覧画面 -->
+<div id="booksPage" class="page active">
+    <div class="section-title">マイストーリー</div>
+    <button class="tool-btn macro" style="margin-bottom: 12px; width: 100%; border-radius: 6px; padding: 10px;" onclick="createNewBook()">＋ 新しい小説を作る</button>
+    <div id="bookGrid" class="book-grid"></div>
+</div>
+
+<!-- 執筆画面 -->
+<div id="editorPage" class="page">
+    <div class="editor-container">
+        <div class="header-info">
+            <span id="currentPathDisplay">作品を選択してください</span>
+            <div><span id="charCount">0</span> 文字</div>
+        </div>
+        <textarea id="editor" placeholder="作品一覧から章を選んで執筆を開始してね..." disabled oninput="onEditorInput()"></textarea>
+    </div>
+
+    <div class="menu-wrapper" id="editorMenuWrapper" style="display: none;">
+        <div id="subMenu" class="subMenu">
+            <button class="tool-btn chapter" onclick="switchTab('books')">作品一覧に戻る（章管理）</button>
+            <button class="tool-btn macro" onclick="autoIndent()">行頭一括字下げ</button>
+            <button class="tool-btn macro" onclick="addSpaceAfterSign()">「！？」後スペース</button>
+            <button class="tool-btn" onclick="insertText('「', '」')">「」を挿入</button>
+            <button class="tool-btn" onclick="insertText('（', '）')">（）を挿入</button>
+            <button class="tool-btn" onclick="insertText('……')">……</button>
+            <button class="tool-btn" onclick="insertText('ーー')">ーー</button>
+            <button class="tool-btn" onclick="insertText('｜', '《るび》')">ルビを挿入</button>
+            <button class="tool-btn" onclick="insertText('［＃傍点］', '［＃傍点終わり］')">傍点</button>
+        </div>
+        <button class="main-pen-btn" onclick="toggleMenu()">MENU</button>
+    </div>
+</div>
+
+<div id="previewPage" class="page">
+    <div class="preview-settings">
+        <select id="selectLayout" onchange="generatePreview()">
+            <option value="A6-1">文庫(A6)一段</option>
+            <option value="A5-1">A5 一段</option>
+            <option value="A5-2">A5 二段</option>
+        </select>
+
+<div class="preview-settings">
+    <!-- 既存のセレクトボックスの横あたりに追加 -->
+    <div class="form-group" style="flex-direction: row; align-items: center; gap: 5px;">
+        <label>1頁文字数:</label>
+        <input type="number" id="inputCharsPerPage" value="200" style="width: 60px; padding: 2px;" onchange="generatePreview()">
+    </div>
+    
+    <!-- ...他のセレクトボックス... -->
+</div>
+
+
+        <select id="selectDirection" onchange="generatePreview()">
+            <option value="vertical">縦書き</option>
+            <option value="horizontal">横書き</option>
+        </select>
+        
+        <select id="selectFontSize" onchange="generatePreview()">
+            <option value="10.7px">小(10.7px)</option>
+            <option value="12px" selected>中(12px)</option>
+            <option value="14px">大(14px)</option>
+        </select>
+        <div id="estimateBadge" class="estimate-badge" style="width:100%;">ページ数目安: 計算中...</div>
+    </div>
+    <div id="previewBody" class="preview-body vertical">
+        <div id="previewText" class="preview-text"></div>
+    </div>
+</div>
+
+
+<!-- 進捗グラフ画面 -->
+<div id="progressPage" class="page">
+    <div class="section-title">締め切り・進捗管理</div>
+    
+    <div class="config-card">
+        <div class="form-group">
+            <label>原稿の締切日（またはイベント日）</label>
+            <input type="date" id="inputDeadline">
+        </div>
+        <div class="form-group">
+            <label>目標の総文字数（例：30000）</label>
+            <input type="number" id="inputTargetChars" placeholder="目標文字数">
+        </div>
+        <button class="save-btn" onclick="saveProgressConfig()">目標を設定・保存する</button>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="progressChart"></canvas>
+    </div>
+
+    <div id="calcBox" class="calc-box">
+        目標を設定すると、ここに日割りの必要執筆数が計算されるよ！
+    </div>
+</div>
+
+<!-- お題くじ画面 -->
+<div id="odaiPage" class="page">
+    <div class="section-title">創作お題くじ</div>
+    <div class="config-card">
+        <p style="font-size: 13px; color: var(--text-main); line-height: 1.5; margin: 0 0 15px 0;">お題くじでは、創作のお題がランダムで表示されます。創作にお役立てください。</p>
+        <button class="save-btn" style="background: #3182ce;" onclick="drawOdai()">くじを引く</button>
+        
+        <div id="odaiResultBox" class="odai-box">ボタンを押してくじを引いてね</div>
+        
+        <div id="odaiActionArea" style="display: none;">
+            <div class="odai-btn-group">
+                <a id="shareXBtn" class="share-x-btn" href="#" target="_blank" rel="noopener noreferrer">Xに共有</a>
+                <button class="copy-link-btn" onclick="copyOdaiText()">結果をコピー</button>
+            </div>
+            <button class="write-this-btn" onclick="writeWithThisOdai()">このお題で小説を書く</button>
+        </div>
+    </div>
+</div>
+
+<!-- 設定画面 -->
+<div id="settingsPage" class="page">
+    <div class="section-title">アプリ設定</div>
+    
+    <div class="config-card">
+        <div class="form-group">
+            <label>画面テーマ（深夜の執筆対策）</label>
+            <select id="settingTheme" onchange="applySettings()">
+                <option value="light">ライトモード（標準）</option>
+                <option value="dark">ダークモード（目に優しい）</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>文字数カウントの基準</label>
+            <select id="settingCharRule" onchange="applySettings()">
+                <option value="all">空白・改行を含めてカウント</option>
+                <option value="pure">純粋な文字数のみ（空白・改行を除く）</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>エディタ画面の基本フォント</label>
+            <select id="settingEditorFont" onchange="applySettings()">
+                <option value="sans-serif">ゴシック体 (スマホ標準)</option>
+                <option value="serif">明朝体 (スマホ標準)</option>
+                <option value="'Shippori Mincho', serif">しっぽり明朝 Regular</option>
+                <option value="'Noto Serif JP', serif">源ノ明朝 Regular</option>
+                <option value="'BIZ UDMincho', serif">BIZ UD明朝</option>
+                <option value="'Hina Mincho', serif">ひな明朝</option>
+                <option value="'Noto Sans JP', sans-serif">源ノ角ゴシック Regular</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="section-title">データ管理</div>
+    <div class="config-card">
+        <div class="form-group">
+            <label>全作品の一括テキストバックアップ</label>
+            <p style="font-size:11px; color:var(--text-sub); margin:0 0 8px 0;">すべての本文を見出し付きの一つのメモ帳(.txt)形式でスマホに保存します。</p>
+            <button class="save-btn" style="background:#3182ce;" onclick="downloadBackupText()">TXTファイルとして一括保存</button>
+        </div>
+    </div>
+
+    <div class="config-card" style="border-color:#feb2b2;">
+        <div class="form-group">
+            <label style="color:#e53e3e;">全データの完全初期化</label>
+            <p style="font-size:11px; color:var(--text-sub); margin:0 0 8px 0;">アプリ内の小説データ、進捗設定をすべて消去して初期状態に戻します。</p>
+            <button class="danger-btn" onclick="resetAllData()">データをすべて削除する</button>
+        </div>
+    </div>
+</div>
+
+<!-- トースト表示用 -->
+<div id="toast" class="toast">コピーしました</div>
+
+<script>
+    // --- データの保持 & データベース初期ステート ---
+    let saveTimer; 
+let books = [];
+    let currentBookId = null;
+    let currentChapterId = null; 
+    let activeAccordionId = null; 
+
+    let progressConfig = {
+        deadline: "",
+        targetChars: 0
+    };
+    let appSettings = {
+        theme: "light",
+        charRule: "all",
+        editorFont: "sans-serif"
+    };
+
+    // お題リスト
+    const odaiList = [
+        "嘘つきのプロポーズ",
+        "夜明けの言い訳",
+        "雨、二人きり、雨宿り",
+        "「最初から知ってたよ」",
+        "「もう、どこにも行かないで」",
+        "神様がくれたタイムリミット",
+        "秘密を共有した放課後",
+        "一番綺麗な嘘をついて",
+        "星の見えない夜の約束",
+        "体温だけが本物だった",
+        "ハッピーエンドのその先で",
+        "名前を呼ぶだけで泣きそうになる"
+    ];
+
+    let currentOdai = "";
+    let progressChart = null;
+
+    // --- IndexedDB（大容量保存用）のデータベースラッパー実装 ---
+    const DB_NAME = 'DoujinEditorDB';
+    const DB_VERSION = 1;
+    const STORE_BOOKS = 'books_v3';
+    const STORE_PROGRESS = 'progress';
+    const STORE_SETTINGS = 'settings';
+    let db = null;
+
+        function initDatabase() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
+            request.onerror = event => reject(event.target.error);
+            request.onsuccess = event => {
+                db = event.target.result;
+                resolve();
+            };
+            request.onupgradeneeded = event => {
+                const dbInstance = event.target.result;
+                if (!dbInstance.objectStoreNames.contains(STORE_BOOKS)) {
+                    dbInstance.createObjectStore(STORE_BOOKS, { keyPath: 'id' });
+                }
+                if (!dbInstance.objectStoreNames.contains(STORE_PROGRESS)) {
+                    dbInstance.createObjectStore(STORE_PROGRESS, { keyPath: 'key' });
+                }
+                if (!dbInstance.objectStoreNames.contains(STORE_SETTINGS)) {
+                    dbInstance.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
+                }
+                // ★ここを追加！
+                if (!dbInstance.objectStoreNames.contains('writing_history')) {
+                    dbInstance.createObjectStore('writing_history', { keyPath: 'date' });
+                }
+            };
+        }); //
+    }
+
+
+    // DBから全書籍を取得
+    function getAllBooksFromDB() {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([STORE_BOOKS], 'readonly');
+            const store = transaction.objectStore(STORE_BOOKS);
+            const request = store.getAll();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    // DBに書籍を保存
+    function putBookToDB(book) {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([STORE_BOOKS], 'readwrite');
+            const store = transaction.objectStore(STORE_BOOKS);
+            const request = store.put(book);
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    // DBから特定の書籍を削除
+    function deleteBookFromDB(id) {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([STORE_BOOKS], 'readwrite');
+            const store = transaction.objectStore(STORE_BOOKS);
+            const request = store.delete(id);
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    // DBからKeyValue型データを取得
+    function getKVFromDB(storeName, key) {
+        return new Promise((resolve) => {
+            const transaction = db.transaction([storeName], 'readonly');
+            const store = transaction.objectStore(storeName);
+            const request = store.get(key);
+            request.onsuccess = () => {
+                if (request.result) resolve(request.result.value);
+                else resolve(null);
+            };
+            request.onerror = () => resolve(null);
+        });
+    }
+
+    // DBにKeyValue型データを保存
+    function putKVToDB(storeName, key, value) {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([storeName], 'readwrite');
+            const store = transaction.objectStore(storeName);
+            const request = store.put({ key: key, value: value });
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    // DBの完全クリア
+    function clearAllStores() {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction([STORE_BOOKS, STORE_PROGRESS, STORE_SETTINGS], 'readwrite');
+            transaction.objectStore(STORE_BOOKS).clear();
+            transaction.objectStore(STORE_PROGRESS).clear();
+            transaction.objectStore(STORE_SETTINGS).clear();
+            transaction.oncomplete = () => resolve();
+            transaction.onerror = () => reject(transaction.error);
+        });
+    }
+
+    // --- 初期ロード処理 ---
+    window.onload = async function() {
+        try {
+            await initDatabase();
+            await loadDataFromStorage();
+        } catch (e) {
+            console.error("IndexedDBの初期化エラー。localStorageフォールバックを使用します：", e);
+            // 万が一IndexedDBが使えないブラウザ環境用のLocalStorageフォールバック処理
+            loadDataFromLocalStorageOnly();
+        }
+        renderBookList();
+        updateSettingsUI();
+        applySettings();
+        initChart();
+        updateProgressPage();
+    };
+
+    // データの読み込み
+    async function loadDataFromStorage() {
+        let storedBooks = [];
+        try {
+            storedBooks = await getAllBooksFromDB();
+        } catch (e) {
+            storedBooks = [];
+        }
+
+        if (storedBooks && storedBooks.length > 0) {
+            books = storedBooks;
+        } else {
+            // 下位データコンバート対応（前回の 1作品1本文 形式がある場合）
+            const oldBooks = localStorage.getItem('doujin_editor_books');
+            if (oldBooks) {
+                try {
+                    const parsedOld = JSON.parse(oldBooks);
+                    books = parsedOld.map(b => ({
+                        id: b.id,
+                        title: b.title,
+                        chapters: [
+                            {
+                                id: b.id + "_ch1",
+                                title: "第一章",
+                                body: b.body
+                            }
+                        ]
+                    }));
+                } catch (e) {
+                    books = [];
+                }
+            } else {
+                books = [
+                    { 
+                        id: "default_manual", 
+                        title: "サンプルの小説作品", 
+                        chapters: [
+                            {
+                                id: "default_manual_ch1",
+                                title: "エディタの使い方",
+                                body: "ここに本文を書きます。\n右下の「MENU」ボタンから、ご自由に操作いただけます。\n\n【基本の操作手順】\n①「作品一覧」タブで作品をタップ、ポップアップが出るので「自分が執筆したい章」を入力して「OK」\n② 自動で「執筆」画面に切り替わります！\n\n【ルビの書き方】\n文字の前に縦線「｜」を引き、後ろに二重山カッコ「《》」でルビを囲みます。\n▲（例）これは｜画期的《かっきてき》なエディタです。\n\n【傍点の書き方】\n強調したい文字を［＃傍点］と［＃傍点終わり］で挟みます。\n▲（例）ここが［＃傍点］一番重要［＃傍点終わり］なポイントです。\n\n【ワンタップ挿入機能】\n右下の「MENU」を押すと、ルビや傍点、三点リーダー（……）などを自動で一発挿入できるボタンが開くので、キーボードで記号を探さなくても簡単に入力できますよ！\n\n※実際の見え方は、上の「プレビュー」タブをタップして確認してみてね！"
+                            }
+                        ]
+                    }
+                ];
+            }
+            await saveAllBooksToDB();
+        }
+
+        const storedProgress = await getKVFromDB(STORE_PROGRESS, 'config');
+        if (storedProgress) {
+            progressConfig = storedProgress;
+        }
+
+        const storedSettings = await getKVFromDB(STORE_SETTINGS, 'config');
+        if (storedSettings) {
+            appSettings = storedSettings;
+        }
+    }
+
+    // ローカルストレージ限定のバックアップ動作
+    function loadDataFromLocalStorageOnly() {
+        const stored = localStorage.getItem('doujin_editor_books_v3');
+        if (stored) books = JSON.parse(stored);
+        const progress = localStorage.getItem('doujin_editor_progress');
+        if (progress) progressConfig = JSON.parse(progress);
+        const settings = localStorage.getItem('doujin_editor_settings');
+        if (settings) appSettings = JSON.parse(settings);
+    }
+
+    async function saveAllBooksToDB() {
+        if (!db) {
+            localStorage.setItem('doujin_editor_books_v3', JSON.stringify(books));
+            return;
+        }
+        for (const book of books) {
+            await putBookToDB(book);
+        }
+    }
+
+    async function saveSingleBook(book) {
+        if (!db) {
+            localStorage.setItem('doujin_editor_books_v3', JSON.stringify(books));
+            return;
+        }
+        await putBookToDB(book);
+    }
+
+    // --- タブの切り替え ---
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+
+        if (tabId === 'books') {
+            document.getElementById('tabBooks').classList.add('active');
+            document.getElementById('booksPage').classList.add('active');
+            renderBookList();
+        } else if (tabId === 'editor') {
+            document.getElementById('tabEditor').classList.add('active');
+            document.getElementById('editorPage').classList.add('active');
+        } else if (tabId === 'preview') {
+            document.getElementById('tabPreview').classList.add('active');
+            document.getElementById('previewPage').classList.add('active');
+            generatePreview();
+        } else if (tabId === 'progress') {
+            document.getElementById('tabProgress').classList.add('active');
+            document.getElementById('progressPage').classList.add('active');
+            updateProgressPage();
+        } else if (tabId === 'odai') {
+            document.getElementById('tabOdai').classList.add('active');
+            document.getElementById('odaiPage').classList.add('active');
+        } else if (tabId === 'settings') {
+            document.getElementById('tabSettings').classList.add('active');
+            document.getElementById('settingsPage').classList.add('active');
+        }
+
+        document.getElementById('subMenu').classList.remove('open');
+    }
+
+    // --- トースト表示 ---
+    function showToast(message) {
+        const toast = document.getElementById('toast');
+        toast.textContent = message;
+        toast.classList.add('show');
+        setTimeout(() => {
+            toast.classList.remove('show');
+        }, 1500);
+    }
+
+    // --- 作品一覧＆章リストのレンダリング ---
+    function renderBookList() {
+        const grid = document.getElementById('bookGrid');
+        grid.innerHTML = '';
+
+        if (books.length === 0) {
+            grid.innerHTML = '<p style="text-align:center; font-size:13px; color:var(--text-sub); margin-top:20px;">作品がまだありません。上のボタンから作成しましょう！</p>';
+            return;
+        }
+
+        books.forEach(book => {
+            let totalWordCount = 0;
+            book.chapters.forEach(c => totalWordCount += countCharacters(c.body));
+
+            const container = document.createElement('div');
+            container.className = 'book-container';
+
+            // ヘッダーカード
+            const header = document.createElement('div');
+            header.className = 'book-card-header';
+            header.onclick = () => toggleAccordion(book.id);
+
+            header.innerHTML = `
+                <div class="book-info">
+                    <h3>${escapeHtml(book.title)}</h3>
+                    <p>全 ${book.chapters.length} 章 / 合計 ${totalWordCount} 文字</p>
+                </div>
+                <div class="book-actions" onclick="event.stopPropagation();">
+                    <button class="icon-btn" title="作品タイトルを変更" onclick="renameBook('${book.id}')">📝</button>
+                    <button class="icon-btn" title="作品削除" onclick="deleteBook('${book.id}')">🗑️</button>
+                </div>
+            `;
+
+            // 章リスト（アコーディオン）
+            const accordion = document.createElement('div');
+            accordion.id = `accordion-${book.id}`;
+            accordion.className = `chapter-accordion ${activeAccordionId === book.id ? 'open' : ''}`;
+
+            let chaptersHtml = `
+                <div class="chapter-accordion-title">
+                    <span>章リスト</span>
+                    <button class="text-btn" style="font-size:10px; padding: 2px 6px;" onclick="addChapter('${book.id}')">＋ 章を追加</button>
+                </div>
+            `;
+
+            if (book.chapters.length === 0) {
+                chaptersHtml += `<p style="font-size:11px; color:var(--text-sub); text-align:center; margin:10px 0;">まだ章が登録されていません。</p>`;
+            } else {
+                book.chapters.forEach(chapter => {
+                    const chWords = countCharacters(chapter.body);
+                    chaptersHtml += `
+                        <div class="chapter-item" onclick="selectChapterForEdit('${book.id}', '${chapter.id}')">
+                            <div class="chapter-item-info">
+                                <span class="chapter-item-title">${escapeHtml(chapter.title)}</span>
+                                <span class="chapter-item-words">${chWords} 文字</span>
+                            </div>
+                            <div class="chapter-actions" onclick="event.stopPropagation();">
+                                <button class="text-btn ch-sort-btn" title="上へ移動" onclick="moveChapter('${book.id}', '${chapter.id}', -1)">▲</button>
+                                <button class="text-btn ch-sort-btn" title="下へ移動" onclick="moveChapter('${book.id}', '${chapter.id}', 1)">▼</button>
+                                <button class="icon-btn" style="font-size: 13px; padding: 4px;" title="章名を修正" onclick="renameChapter('${book.id}', '${chapter.id}')">📝</button>
+                                <button class="icon-btn" style="font-size: 13px; padding: 4px;" title="章を削除" onclick="deleteChapter('${book.id}', '${chapter.id}')">🗑️</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            chaptersHtml += `
+                <button class="add-chapter-btn" onclick="addChapter('${book.id}')">＋ 新しい章を追加する</button>
+            `;
+
+            accordion.innerHTML = chaptersHtml;
+
+            container.appendChild(header);
+            container.appendChild(accordion);
+            grid.appendChild(container);
+        });
+    }
+
+    // アコーディオン開閉
+    function toggleAccordion(bookId) {
+        if (activeAccordionId === bookId) {
+            activeAccordionId = null;
+        } else {
+            activeAccordionId = bookId;
+        }
+        renderBookList();
+    }
+
+    // 新規作品作成
+    async function createNewBook(defaultTitle = "") {
+        const title = defaultTitle || prompt("作品のタイトルを入力してください：", "");
+        if (title === null) return;
+        
+        const cleanTitle = title.trim() || "無題のストーリー";
+        const newBookId = Date.now().toString();
+        
+        const newBook = {
+            id: newBookId,
+            title: cleanTitle,
+            chapters: [
+                {
+                    id: newBookId + "_ch_init",
+                    title: "プロローグ",
+                    body: defaultTitle ? `　お題「${defaultTitle}」をもとに執筆を開始しましょう！\n` : ""
+                }
+            ]
+        };
+
+        books.push(newBook);
+        await saveSingleBook(newBook);
+        
+        activeAccordionId = newBookId; 
+        renderBookList();
+        
+        selectChapterForEdit(newBookId, newBook.chapters[0].id);
+    }
+
+    // 作品タイトル変更
+    async function renameBook(id) {
+        const book = books.find(b => b.id === id);
+        if (!book) return;
+
+        const newTitle = prompt("新しい作品タイトルを入力してください：", book.title);
+        if (newTitle === null) return;
+
+        const cleanTitle = newTitle.trim();
+        if (cleanTitle) {
+            book.title = cleanTitle;
+            await saveSingleBook(book);
+            renderBookList();
+            
+            if (currentBookId === id) {
+                const chapter = book.chapters.find(c => c.id === currentChapterId);
+                const chTitle = chapter ? chapter.title : "";
+                document.getElementById('currentPathDisplay').textContent = `「${cleanTitle}」 > ${chTitle}`;
+            }
+            showToast("タイトルを変更しました！");
+        }
+    }
+
+    // 作品削除
+    async function deleteBook(id) {
+        const book = books.find(b => b.id === id);
+        if (!book) return;
+
+        if (confirm(`作品「${book.title}」と含まれるすべての章を完全に削除しますか？`)) {
+            books = books.filter(b => b.id !== id);
+            if (db) {
+                await deleteBookFromDB(id);
+            } else {
+                localStorage.setItem('doujin_editor_books_v3', JSON.stringify(books));
+            }
+            if (currentBookId === id) {
+                closeEditor();
+            }
+            if (activeAccordionId === id) {
+                activeAccordionId = null;
+            }
+            renderBookList();
+            showToast("作品を削除しました");
+        }
+    }
+
+    // 新規の章（チャプター）追加
+    async function addChapter(bookId) {
+        const book = books.find(b => b.id === bookId);
+        if (!book) return;
+
+        const title = prompt("新しい章のタイトルを入力してください：", "");
+        if (title === null) return;
+
+        const cleanTitle = title.trim() || `第 ${book.chapters.length + 1} 章`;
+        const newChapterId = Date.now().toString() + "_ch";
+        
+        const newChapter = {
+            id: newChapterId,
+            title: cleanTitle,
+            body: ""
+        };
+
+        book.chapters.push(newChapter);
+        await saveSingleBook(book);
+        renderBookList();
+        showToast(`章「${cleanTitle}」を追加しました！`);
+    }
+
+    // 章タイトルの変更
+    async function renameChapter(bookId, chapterId) {
+        const book = books.find(b => b.id === bookId);
+        if (!book) return;
+
+        const chapter = book.chapters.find(c => c.id === chapterId);
+        if (!chapter) return;
+
+        const newTitle = prompt("新しい章タイトルを入力してください：", chapter.title);
+        if (newTitle === null) return;
+
+        const cleanTitle = newTitle.trim();
+        if (cleanTitle) {
+            chapter.title = cleanTitle;
+            await saveSingleBook(book);
+            renderBookList();
+
+            if (currentBookId === bookId && currentChapterId === chapterId) {
+                document.getElementById('currentPathDisplay').textContent = `「${book.title}」 > ${cleanTitle}`;
+            }
+            showToast("章タイトルを修正しました！");
+        }
+    }
+
+    // 特定の章の削除
+    async function deleteChapter(bookId, chapterId) {
+        const book = books.find(b => b.id === bookId);
+        if (!book) return;
+
+        const chapter = book.chapters.find(c => c.id === chapterId);
+        if (!chapter) return;
+
+        if (confirm(`章「${chapter.title}」を削除しますか？\n（この章に書かれた本文も消去されます）`)) {
+            book.chapters = book.chapters.filter(c => c.id !== chapterId);
+            await saveSingleBook(book);
+
+            if (currentBookId === bookId && currentChapterId === chapterId) {
+                closeEditor();
+            }
+            renderBookList();
+            showToast("章を削除しました");
+        }
+    }
+
+    // 章の順番の移動
+    async function moveChapter(bookId, chapterId, direction) {
+        const book = books.find(b => b.id === bookId);
+        if (!book) return;
+
+        const index = book.chapters.findIndex(c => c.id === chapterId);
+        if (index === -1) return;
+
+        const targetIndex = index + direction;
+        if (targetIndex < 0 || targetIndex >= book.chapters.length) return;
+
+        const temp = book.chapters[index];
+        book.chapters[index] = book.chapters[targetIndex];
+        book.chapters[targetIndex] = temp;
+
+        await saveSingleBook(book);
+        renderBookList();
+        showToast("章の並び順を入れ替えました！");
+    }
+
+    // --- 執筆（エディタ）への展開 ---
+    function selectChapterForEdit(bookId, chapterId) {
+        const book = books.find(b => b.id === bookId);
+        if (!book) return;
+
+        const chapter = book.chapters.find(c => c.id === chapterId);
+        if (!chapter) return;
+
+        currentBookId = bookId;
+        currentChapterId = chapterId;
+
+        const editor = document.getElementById('editor');
+        editor.value = chapter.body;
+        editor.disabled = false;
+
+        document.getElementById('currentPathDisplay').textContent = `「${book.title}」 > ${chapter.title}`;
+        document.getElementById('editorMenuWrapper').style.display = 'block';
+        
+        updateWordCount();
+        switchTab('editor');
+    }
+
+async function onEditorInput() {
+    if (!currentBookId || !currentChapterId) return;
+    
+    // ① すでに待機中のタイマーがあればキャンセル（連続入力中は保存させない）
+    clearTimeout(saveTimer);
+
+    // ② 1秒（1000ms）後に保存処理を実行するタイマーをセット
+    saveTimer = setTimeout(async () => {
+        const editor = document.getElementById('editor');
+        const book = books.find(b => b.id === currentBookId);
+        if (book) {
+            const chapter = book.chapters.find(c => c.id === currentChapterId);
+            if (chapter) {
+                chapter.body = editor.value;
+                await saveSingleBook(book); // 保存処理
+                updateWordCount();
+                console.log("1秒経過したので保存しました");
+            }
+        }
+        await autoSaveLog();
+    }, 1000);
+}
+
+
+    function closeEditor() {
+        currentBookId = null;
+        currentChapterId = null;
+        const editor = document.getElementById('editor');
+        editor.value = "";
+        editor.disabled = true;
+        document.getElementById('currentPathDisplay').textContent = "作品を選択してください";
+        document.getElementById('editorMenuWrapper').style.display = 'none';
+        document.getElementById('charCount').textContent = "0";
+    }
+
+    // 文字数カウントの実処理
+    function countCharacters(text) {
+        if (!text) return 0;
+        if (appSettings.charRule === 'pure') {
+            return text.replace(/\s+/g, '').length;
+        }
+        return text.length;
+    }
+
+    function updateWordCount() {
+        const editor = document.getElementById('editor');
+        const count = countCharacters(editor.value);
+        document.getElementById('charCount').textContent = count;
+    }
+
+    // HTML安全表示用
+    function escapeHtml(str) {
+        if (!str) return "";
+        return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+
+    // --- 執筆便利ツールメニューの展開 ---
+    function toggleMenu() {
+        const subMenu = document.getElementById('subMenu');
+        subMenu.classList.toggle('open');
+    }
+
+    // カッコ挿入時などのカーソル位置調整を自動化
+    function insertText(before, after = "") {
+        const editor = document.getElementById('editor');
+        if (editor.disabled) return;
+
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const text = editor.value;
+        const selected = text.substring(start, end);
+
+        const newText = text.substring(0, start) + before + selected + after + text.substring(end);
+        editor.value = newText;
+
+        editor.focus();
+        
+        let nextCursorPos;
+        if (selected.length === 0 && after.length > 0) {
+            nextCursorPos = start + before.length;
+        } else {
+            nextCursorPos = start + before.length + selected.length + after.length;
+        }
+        
+        editor.setSelectionRange(nextCursorPos, nextCursorPos);
+
+        onEditorInput();
+        document.getElementById('subMenu').classList.remove('open');
+    }
+
+    // 自動で行頭に字下げを行うマクロ
+    function autoIndent() {
+        const editor = document.getElementById('editor');
+        if (editor.disabled) return;
+
+        let lines = editor.value.split('\n');
+        const updatedLines = lines.map(line => {
+            if (line.trim() === '') return line;
+            if (/^[「」『』（）［］【】〔〕〈〉《》"＂\'＇“”''‘’]/.test(line)) {
+                return line;
+            } else if (!line.startsWith('　') && !line.startsWith(' ')) {
+                return '　' + line;
+            }
+            return line;
+        });
+
+        editor.value = updatedLines.join('\n');
+        onEditorInput();
+        showToast("行頭インデントを追加しました");
+        document.getElementById('subMenu').classList.remove('open');
+    }
+
+    // 感嘆符・疑問符連続判定＆スペース誤挿入バグの解消
+    function addSpaceAfterSign() {
+        const editor = document.getElementById('editor');
+        if (editor.disabled) return;
+
+        let text = editor.value;
+        const pattern = /([！？]+)(?![！？　\s」』）』】］〕〉》\n]|$)/g;
+        text = text.replace(pattern, '$1　');
+        
+        editor.value = text;
+        onEditorInput();
+        showToast("「！？」後に適切なスペースを開けました");
+        document.getElementById('subMenu').classList.remove('open');
+    }
+
+    function generatePreview() {
+        const textContainer = document.getElementById('previewText');
+        const estimateBadge = document.getElementById('estimateBadge');
+        
+        if (!currentBookId || !currentChapterId) {
+            textContainer.innerHTML = '章が選択されていません。';
+            return;
+        }
+
+        const book = books.find(b => b.id === currentBookId);
+        const chapter = book.chapters.find(c => c.id === currentChapterId);
+        let rawText = chapter.body || "";
+
+        // プレビュー反映
+        let processedText = escapeHtml(rawText)
+            .replace(/｜([^《\n]+)《([^》\n]+)》/g, '<ruby>$1<rt>$2</rt></ruby>')
+            .replace(/［＃傍点］(.*?)［＃傍点終わり］/g, '<span class="dot-text">$1</span>');
+        
+        textContainer.innerHTML = processedText.split('\n').map(line => `<p>${line}</p>`).join('');
+
+        // 設定値の取得
+        const layout = document.getElementById('selectLayout').value;
+        const direction = document.getElementById('selectDirection').value;
+        const fontSize = document.getElementById('selectFontSize').value;
+        const charsPerPage = parseInt(document.getElementById('inputCharsPerPage').value) || 200;
+
+        // スタイル反映
+        const body = document.getElementById('previewBody');
+        body.className = `preview-body ${direction}`;
+        textContainer.style.fontSize = fontSize;
+        
+        // 二段組み制御
+        body.style.columnCount = (layout === 'A5-2') ? 2 : 1;
+        body.style.columnGap = (layout === 'A5-2') ? '2em' : 'normal';
+
+        // ページ数計算ロジック
+        const charCount = countCharacters(rawText) || 1;
+        const pages = Math.ceil(charCount / charsPerPage);
+        
+        estimateBadge.textContent = `同人誌ページ数目安（設定: ${charsPerPage}字/頁）: 約 ${pages} ページ`;
+    }
+
+
+
+
+    // --- お題くじ機能 ---
+    function drawOdai() {
+        const resultBox = document.getElementById('odaiResultBox');
+        const actionArea = document.getElementById('odaiActionArea');
+        
+        resultBox.style.transform = 'scale(0.95)';
+        resultBox.textContent = "・・・お題を選んでいます・・・";
+        
+        setTimeout(() => {
+            let randomIndex;
+            let nextOdai;
+            
+            do {
+                randomIndex = Math.floor(Math.random() * odaiList.length);
+                nextOdai = odaiList[randomIndex];
+            } while (nextOdai === currentOdai);
+            
+            currentOdai = nextOdai;
+            
+            resultBox.style.transform = 'scale(1)';
+            resultBox.textContent = currentOdai;
+            
+            actionArea.style.display = 'block';
+
+            const textToShare = encodeURIComponent(`本日のお題は「${currentOdai}」です。小説を執筆します！ #同人作家特化型スマホエディタ #創作お題`);
+            document.getElementById('shareXBtn').href = `https://twitter.com/intent/tweet?text=${textToShare}`;
+        }, 400);
+    }
+
+    function copyOdaiText() {
+        if (!currentOdai) return;
+        
+        const tempTextarea = document.createElement('textarea');
+        tempTextarea.value = currentOdai;
+        document.body.appendChild(tempTextarea);
+        tempTextarea.select();
+        try {
+            document.execCommand('copy');
+            showToast("お題をコピーしました！");
+        } catch (err) {
+            showToast("コピーに失敗しました");
+        }
+        document.body.removeChild(tempTextarea);
+    }
+
+    function writeWithThisOdai() {
+        if (!currentOdai) return;
+        
+        if (confirm(`お題「${currentOdai}」をタイトルにした新しい作品を作成して、執筆を開始しますか？`)) {
+            createNewBook(currentOdai);
+        }
+    }
+
+    // --- 進捗グラフ・締め切り ---
+    function initChart() {
+        const ctx = document.getElementById('progressChart').getContext('2d');
+        progressChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['今日', '目標'],
+                datasets: [{
+                    label: '累計執筆文字数',
+                    data: [0, 0],
+                    borderColor: '#3182ce',
+                    backgroundColor: 'rgba(49, 130, 206, 0.1)',
+                    borderWidth: 2,
+                    fill: true
+                }, {
+                    label: '目標ペース',
+                    data: [0, 0],
+                    borderColor: '#dd6b20',
+                    borderDash: [5, 5],
+                    fill: false
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    }
+
+    async function saveProgressConfig() {
+        const deadline = document.getElementById('inputDeadline').value;
+        const target = parseInt(document.getElementById('inputTargetChars').value) || 0;
+
+        if (!deadline) {
+            alert("締め切り日を入力してください");
+            return;
+        }
+
+        progressConfig.deadline = deadline;
+        progressConfig.targetChars = target;
+
+        if (db) {
+            await putKVToDB(STORE_PROGRESS, 'config', progressConfig);
+        } else {
+            localStorage.setItem('doujin_editor_progress', JSON.stringify(progressConfig));
+        }
+        showToast("目標設定を保存しました！");
+        updateProgressPage();
+    }
+
+    // --- 【ここを追加】執筆ログの自動保存・読み込み機能 ---
+
+    // 文字入力のたびに呼ばれる自動保存関数
+    async function autoSaveLog() {
+        if (!db) return; // DBがなければ何もしない
+        const today = new Date().toISOString().slice(0, 10);
+        let totalChars = 0;
+        books.forEach(b => b.chapters.forEach(c => totalChars += countCharacters(c.body)));
+
+        const transaction = db.transaction(['writing_history'], 'readwrite');
+        transaction.objectStore('writing_history').put({ date: today, totalChars: totalChars });
+    }
+
+    // DBから過去の全ログを取得する関数
+    function getWritingHistory() {
+        return new Promise((resolve) => {
+            if (!db) return resolve([]);
+            const transaction = db.transaction(['writing_history'], 'readonly');
+            const store = transaction.objectStore('writing_history');
+            const request = store.getAll();
+            request.onsuccess = () => resolve(request.result);
+        });
+    }
+
+
+    async function updateProgressPage() {
+    // 1. 入力値の反映
+    document.getElementById('inputDeadline').value = progressConfig.deadline || "";
+    document.getElementById('inputTargetChars').value = progressConfig.targetChars || "";
+
+    // 2. 現在の文字数計算
+    let totalCurrentChars = 0;
+    books.forEach(book => {
+        book.chapters.forEach(c => totalCurrentChars += countCharacters(c.body));
+    });
+
+    const calcBox = document.getElementById('calcBox');
+
+    // 3. 締め切りまでのペース計算と表示
+    if (!progressConfig.deadline || progressConfig.targetChars <= 0) {
+        calcBox.innerHTML = "上から「目標設定」をすると、日割りの進捗ペースなどが自動計算されるよ！";
+    } else {
+        const today = new Date();
+        today.setHours(0,0,0,0);
+        const deadlineDate = new Date(progressConfig.deadline);
+        deadlineDate.setHours(0,0,0,0);
+
+        const diffTime = deadlineDate.getTime() - today.getTime();
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+        let htmlInfo = `<b>【進捗状況】</b><br>現在の総執筆量: <b>${totalCurrentChars} 文字</b> / 目標: ${progressConfig.targetChars} 文字<br>`;
+        if (diffDays < 0) {
+            htmlInfo += `<span style="color:#e53e3e; font-weight:bold;">締め切りを過ぎています！</span>`;
+        } else {
+            const needed = Math.max(0, progressConfig.targetChars - totalCurrentChars);
+            const dayPace = Math.ceil(needed / (diffDays || 1));
+            htmlInfo += `残り: <b>${diffDays} 日</b> / 一日あたり <b>約 ${dayPace} 文字</b> 書けば達成！`;
+        }
+        calcBox.innerHTML = htmlInfo;
+    }
+
+    // 4. グラフの更新
+    const history = await getWritingHistory();
+    if (progressChart) {
+        const sortedHistory = history.sort((a, b) => a.date.localeCompare(b.date));
+        
+        // --- ここから修正 ---
+        
+        // 1. ラベル（日付）を生成
+        const dates = sortedHistory.length > 0 ? sortedHistory.map(h => h.date.slice(5)) : ['今日'];
+        progressChart.data.labels = dates;
+
+        // 2. 実際の進捗データ
+        progressChart.data.datasets[0].data = sortedHistory.length > 0 ? sortedHistory.map(h => h.totalChars) : [totalCurrentChars];
+
+        // 3. 目標ペース（一直線のグラフ）を計算
+        // 現在の日付から締切までの日数を計算し、日割りの値を生成する
+        const totalDays = sortedHistory.length; // 履歴の長さを期間とする（または開始日から計算）
+        const targetLine = [];
+        const dailyTarget = progressConfig.targetChars / (totalDays || 1);
+        
+        for (let i = 0; i < totalDays; i++) {
+            targetLine.push(Math.round(dailyTarget * (i + 1)));
+        }
+        
+        progressChart.data.datasets[1].data = targetLine;
+        
+        // --- 修正ここまで ---
+        
+        progressChart.update();
+    }
+
+}
+
+    // --- アプリ設定 ---
+    function updateSettingsUI() {
+        document.getElementById('settingTheme').value = appSettings.theme;
+        document.getElementById('settingCharRule').value = appSettings.charRule;
+        document.getElementById('settingEditorFont').value = appSettings.editorFont;
+    }
+
+    async function applySettings() {
+        appSettings.theme = document.getElementById('settingTheme').value;
+        const ruleVal = document.getElementById('settingCharRule').value;
+        const fontVal = document.getElementById('settingEditorFont').value;
+        appSettings.charRule = ruleVal;
+        appSettings.editorFont = fontVal;
+
+        if (db) {
+            await putKVToDB(STORE_SETTINGS, 'config', appSettings);
+        } else {
+            localStorage.setItem('doujin_editor_settings', JSON.stringify(appSettings));
+        }
+        document.documentElement.setAttribute('data-theme', appSettings.theme);
+
+        const editor = document.getElementById('editor');
+        editor.style.fontFamily = appSettings.editorFont;
+
+        updateWordCount();
+    }
+
+    function downloadBackupText() {
+        if (books.length === 0) {
+            alert("保存する小説データがありません。");
+            return;
+        }
+
+        let fullContent = "=== 同人エディタ 一括バックアップファイル ===\n\n";
+        books.forEach(book => {
+            fullContent += `====================================\n`;
+            fullContent += `◆作品タイトル: ${book.title}\n`;
+            fullContent += `====================================\n\n`;
+            book.chapters.forEach(c => {
+                fullContent += `【${c.title}】\n`;
+                fullContent += `${c.body}\n\n`;
+            });
+        });
+
+        const blob = new Blob([fullContent], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `小説原稿一括バックアップ_${new Date().toISOString().slice(0, 10)}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast("バックアップTXTを出力しました！");
+    }
+
+    async function resetAllData() {
+        if (confirm("本当にアプリのすべての小説データ、締め切り、設定を完全に消去しますか？\n（この操作は元に戻せません）")) {
+            if (db) {
+                await clearAllStores();
+            } else {
+                localStorage.removeItem('doujin_editor_books_v3');
+                localStorage.removeItem('doujin_editor_progress');
+                localStorage.removeItem('doujin_editor_settings');
+            }
+            
+            books = [];
+            currentBookId = null;
+            currentChapterId = null;
+            activeAccordionId = null;
+            progressConfig = { deadline: "", targetChars: 0 };
+            appSettings = { theme: "light", charRule: "all", editorFont: "sans-serif" };
+
+            await loadDataFromStorage();
+            renderBookList();
+            updateSettingsUI();
+            applySettings();
+            updateProgressPage();
+
+            closeEditor();
+            showToast("データを初期化しました");
+            switchTab('books');
+        }
+    }
+</script>
+
+</body>
+</html>
